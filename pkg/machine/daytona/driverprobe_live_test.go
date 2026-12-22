@@ -168,6 +168,10 @@ type driverProbe struct {
 	d    *Driver
 	next http.RoundTripper
 
+	// forking is held while a fork is made: Daytona refuses a second fork of a
+	// sandbox while one is in progress (409, Dec 22, 2026).
+	forking sync.Mutex
+
 	callMu sync.Mutex
 	open   map[*driverCall]bool
 	last   map[string]driverCall
@@ -517,7 +521,9 @@ func (b *driverProbe) fork(ctx context.Context, t *testing.T, worker, i int, see
 	t.Helper()
 	spec := b.spec(fmt.Sprintf("probe-fork-%d", i))
 	spec.From = &seed
+	b.forking.Lock()
 	inst, err := b.d.Create(ctx, spec)
+	b.forking.Unlock()
 	if err != nil {
 		return err
 	}
